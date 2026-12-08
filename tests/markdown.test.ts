@@ -41,7 +41,7 @@ describe("Markdown versions of pages", () => {
     const md = buildHomeMarkdown(TODAY);
     expect(md.startsWith("# Light a virtual Hanukkah menorah\n\n> ")).toBe(true);
     expect(md).toContain(
-      "Hanukkah 2026 begins at sundown on Friday 4 December 2026 and ends at nightfall on Saturday 12 December 2026"
+      "Hanukkah 2026 begins before sundown on Friday 4 December 2026 and ends at nightfall on Saturday 12 December 2026"
     );
     for (const heading of [
       "## Using the virtual menorah",

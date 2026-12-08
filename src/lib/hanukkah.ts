@@ -36,7 +36,8 @@ export type HanukkahDates = {
 
 export type HanukkahStatus =
   | { kind: "upcoming"; daysUntil: number; dates: HanukkahDates }
-  | { kind: "night"; night: number; dates: HanukkahDates }
+  /** `evening` is the date whose evening the candles are lit on. */
+  | { kind: "night"; night: number; evening: IsoDate; dates: HanukkahDates }
   | { kind: "lastDay"; dates: HanukkahDates };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -189,7 +190,7 @@ export function getHanukkahStatus(today: IsoDate): HanukkahStatus {
   const dates = getCurrentOrNextHanukkah(today);
   const offset = daysBetween(dates.firstCandle, today);
   if (offset < 0) return { kind: "upcoming", daysUntil: -offset, dates };
-  if (offset < 8) return { kind: "night", night: offset + 1, dates };
+  if (offset < 8) return { kind: "night", night: offset + 1, evening: today, dates };
   return { kind: "lastDay", dates };
 }
 
@@ -219,6 +220,15 @@ export function formatShortDate(iso: IsoDate): string {
   return shortDate.format(isoToUtc(iso)).replace(",", "");
 }
 
+/**
+ * True when the given evening is a Friday. Shabbat begins at sundown, so
+ * Hanukkah candles are lit *before* sundown on a Friday, ahead of the Shabbat
+ * candles, rather than after it like every other night.
+ */
+export function isShabbatEve(iso: IsoDate): boolean {
+  return new Date(isoToUtc(iso)).getUTCDay() === 5;
+}
+
 const ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"];
 
 export function ordinal(night: number): string {
@@ -227,7 +237,9 @@ export function ordinal(night: number): string {
 
 /** One-sentence, answer-first summary used in copy, JSON-LD and llms.txt. */
 export function describeHanukkah(dates: HanukkahDates): string {
-  return `Hanukkah ${dates.year} begins at sundown on ${formatLongDate(
+  // On a Friday the first candle is lit before sundown, ahead of the Shabbat candles.
+  const begins = isShabbatEve(dates.firstCandle) ? "before sundown" : "at sundown";
+  return `Hanukkah ${dates.year} begins ${begins} on ${formatLongDate(
     dates.firstCandle
   )} and ends at nightfall on ${formatLongDate(dates.endDate)} (${
     dates.hebrewStartEn

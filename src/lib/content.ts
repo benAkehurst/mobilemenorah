@@ -80,7 +80,7 @@ export const howToSteps: HowToStep[] = [
   },
   {
     name: "Light the shamash",
-    text: "After sundown, light the shamash first. In Mobile Menorah, tap the shamash to light it.",
+    text: "Light the shamash first: after sundown, except on a Friday, when the candles are lit before sundown, ahead of the Shabbat candles. In Mobile Menorah, tap the shamash to light it.",
   },
   {
     name: "Say the blessings",
