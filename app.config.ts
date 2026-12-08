@@ -23,7 +23,7 @@ type AppConfig = {
 
 export const appConfig: AppConfig = {
   appName: "Mobile Menorah",
-  appTitle: "Mobile Menorah – Light a Virtual Hanukkah Menorah Online",
+  appTitle: "Mobile Menorah | Light a Virtual Hanukkah Menorah Online",
   appDescription:
     "Light a virtual Hanukkah menorah on your phone, tablet or computer. See tonight's candle count, the Hanukkah blessings in Hebrew and English, this year's Hanukkah dates and how to light the menorah. Free, with nothing to install.",
   appDomainName: "https://www.mobilemenorah.com",
