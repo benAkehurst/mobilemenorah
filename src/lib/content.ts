@@ -68,7 +68,7 @@ export const usingSteps: string[] = [
   "Tap the shamash (the raised candle in the middle) to light it.",
   "Drag the shamash's flame over each candle's wick, or tap the candles, to light them. The shamash returns to its holder when you let go.",
   "The menorah shows tonight's number of candles automatically during Hanukkah. At other times, choose a night from 1 to 8 to practise.",
-  'Pick a candle colour, or press "Blow out the candles" to start again.',
+  'Every night can have its own candle colour, so the eighth night can light eight different candles. Pick a swatch under "Colour" to use one colour throughout, or press "Colour each night" to choose a colour for each night. Press "Blow out the candles" to start again.',
 ];
 
 export type HowToStep = { name: string; text: string };
@@ -80,7 +80,7 @@ export const howToSteps: HowToStep[] = [
   },
   {
     name: "Light the shamash",
-    text: "After sundown, light the shamash first. In Mobile Menorah, tap the shamash to light it.",
+    text: "Light the shamash first: after sundown, except on a Friday, when the candles are lit before sundown, ahead of the Shabbat candles. In Mobile Menorah, tap the shamash to light it.",
   },
   {
     name: "Say the blessings",

@@ -47,6 +47,12 @@ Accent discipline: brass marks the menorah, active states and small rules;
 Hanukkah blue is only for links and focus rings. No gradient backgrounds other
 than the brass/flame shading inside the menorah itself.
 
+Candle colours (`--color-candle-*`) are user-selectable and each night carries
+its own, so the eighth night can light eight different candles. The default runs
+through the palette in order: blue, white, red, green, yellow, purple, orange,
+teal. "All nights" sets one colour throughout; "Colour each night" opens a
+per-night palette, kept to the same quiet pill-and-swatch style.
+
 Theme modes: Light, Dark, System (default). An explicit choice sets
 `data-theme` on `<html>`; System removes it and follows `prefers-color-scheme`.
 The choice is stored in `localStorage` (`theme`) and applied by an inline
@@ -71,6 +77,10 @@ are not all padded the same).
 
 - Flame flicker (only decorative loop), disabled under reduced motion.
 - Shamash returns to its holder with `--ease-out` over `--dur-return`.
+- Candles burn down over 30 minutes from the moment each is lit (the minimum
+  burn time for Hanukkah lights), shrinking to a stub before the flame goes
+  out. It's driven by a once-a-second clock, not CSS animation: it's state
+  rather than decoration, so it still runs under reduced motion.
 - Colour/background transitions `--dur-short`. No scroll reveals.
 
 ## Microinteractions stance

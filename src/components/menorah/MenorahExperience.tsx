@@ -1,30 +1,50 @@
 "use client";
 
-import { useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import Draggable, { type DraggableData, type DraggableEvent } from "react-draggable";
 import { useToday } from "@/hooks/useToday";
+import {
+  CANDLE_COLOURS,
+  COLOUR_CLASS,
+  DEFAULT_NIGHT_COLOURS,
+  NIGHTS,
+  colourForSlot,
+  sharedColour,
+  withNightColour,
+  type ColourId,
+} from "@/lib/candleColours";
 import { getHanukkahStatus } from "@/lib/hanukkah";
 
-// Full class names are listed literally so Tailwind can find them at build time.
-// Colours are tokens from src/app/tokens.css.
-const CANDLE_COLOURS = [
-  { id: "blue", label: "Blue", className: "bg-candle-blue" },
-  { id: "white", label: "White", className: "bg-candle-white" },
-  { id: "red", label: "Red", className: "bg-candle-red" },
-  { id: "green", label: "Green", className: "bg-candle-green" },
-  { id: "yellow", label: "Yellow", className: "bg-candle-yellow" },
-  { id: "purple", label: "Purple", className: "bg-candle-purple" },
-  { id: "orange", label: "Orange", className: "bg-candle-orange" },
-] as const;
-
-type ColourId = (typeof CANDLE_COLOURS)[number]["id"];
-
-const NIGHTS = [1, 2, 3, 4, 5, 6, 7, 8];
 /** Holder positions left to right; the shamash sits in the middle. */
 const LEFT_SLOTS = [0, 1, 2, 3];
 const RIGHT_SLOTS = [4, 5, 6, 7];
 /** Extra hit area (px) around a wick, so lighting is easy on touch screens. */
 const WICK_PADDING = 14;
+/**
+ * Hanukkah lights should burn for at least half an hour, so each candle burns
+ * down over 30 minutes from the moment it's lit.
+ */
+const BURN_MS = 30 * 60 * 1000;
+/** Share of the candle left in the holder once it has burned down. */
+const STUB = 0.12;
+/** How often the burn re-renders. Heights change by under a pixel per tick. */
+const TICK_MS = 1000;
+
+/** Current time. Only called from event handlers (taps, drags, the tick), never during render. */
+function timestamp() {
+  return Date.now();
+}
+
+/** Share of the candle still unburned (1 = new, 0 = burned down). */
+function unburned(litAt: number | undefined | null, now: number) {
+  if (litAt == null) return 1;
+  return Math.max(0, 1 - (now - litAt) / BURN_MS);
+}
+
+/** Candle height as a share of a new candle, never shorter than the stub. */
+function burnHeight(left: number) {
+  return STUB + (1 - STUB) * left;
+}
 
 const metal = "bg-gradient-to-b from-brass to-brass-shade";
 const focusRing =
@@ -52,9 +72,14 @@ export default function MenorahExperience() {
   const [selectedNight, setSelectedNight] = useState<number | null>(null);
   const night = selectedNight ?? tonight ?? 1;
 
-  const [colour, setColour] = useState<ColourId>("blue");
-  const [lit, setLit] = useState<ReadonlySet<number>>(() => new Set());
-  const [shamashLit, setShamashLit] = useState(false);
+  const [nightColours, setNightColours] = useState<readonly ColourId[]>(DEFAULT_NIGHT_COLOURS);
+  /** Whether the per-night palette is open. */
+  const [pickingColours, setPickingColours] = useState(false);
+  /** When each candle (by slot) was lit. Lit candles keep their entry after burning down. */
+  const [litAt, setLitAt] = useState<ReadonlyMap<number, number>>(() => new Map());
+  const [shamashLitAt, setShamashLitAt] = useState<number | null>(null);
+  /** The clock the burn is measured against; ticks only while something burns. */
+  const [now, setNow] = useState(0);
   const [hint, setHint] = useState<string | null>(null);
   const [dragPosition, setDragPosition] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
@@ -64,15 +89,30 @@ export default function MenorahExperience() {
   const shamashFlameRef = useRef<HTMLSpanElement>(null);
   const movedRef = useRef(false);
 
-  const candleClass = CANDLE_COLOURS.find((c) => c.id === colour)!.className;
+  /** The colour every night shares, or null while the nights differ. */
+  const everyNightColour = sharedColour(nightColours);
   // Candles fill the holders from right to left: night 3 uses slots 5, 6 and 7.
   const hasCandle = (slot: number) => slot >= 8 - night;
-  const litCount = [...lit].filter(hasCandle).length;
+  const litSlots = [...litAt.keys()].filter(hasCandle);
+  const litCount = litSlots.length;
+  const shamashLit = shamashLitAt !== null;
+  const shamashBurning = shamashLit && unburned(shamashLitAt, now) > 0;
+  const candleBurning = (slot: number) => litAt.has(slot) && unburned(litAt.get(slot), now) > 0;
+  const anyBurning = shamashBurning || litSlots.some(candleBurning);
   const allLit = shamashLit && litCount === night;
+  const allBurnedDown = allLit && !anyBurning;
+
+  // Tick the clock while any flame is burning; stop once everything is out.
+  useEffect(() => {
+    if (!anyBurning) return;
+    const id = window.setInterval(() => setNow(timestamp()), TICK_MS);
+    return () => window.clearInterval(id);
+  }, [anyBurning]);
 
   function resetCandles() {
-    setLit(new Set());
-    setShamashLit(false);
+    // Blowing out (or changing night) puts new candles in the menorah.
+    setLitAt(new Map());
+    setShamashLitAt(null);
     setHint(null);
     setDragPosition({ x: 0, y: 0 });
   }
@@ -82,24 +122,43 @@ export default function MenorahExperience() {
     resetCandles();
   }
 
+  function chooseNightColour(n: number, colour: ColourId) {
+    setNightColours((prev) => withNightColour(prev, n, colour));
+  }
+
+  function chooseEveryNightColour(colour: ColourId) {
+    setNightColours(NIGHTS.map(() => colour));
+  }
+
   function lightShamash() {
-    setShamashLit(true);
+    // A shamash that has burned down can't be relit; new candles come from a reset.
+    if (shamashLit) return;
+    const t = timestamp();
+    setShamashLitAt(t);
+    setNow(t);
     setHint(null);
   }
 
   function lightCandle(slot: number) {
-    if (!hasCandle(slot) || lit.has(slot)) return;
-    if (!shamashLit) {
-      setHint("Light the shamash first, then use it to light the candles.");
+    if (!hasCandle(slot) || litAt.has(slot)) return;
+    if (!shamashBurning) {
+      setHint(
+        shamashLit
+          ? "The shamash has burned down. Blow out the candles to start again."
+          : "Light the shamash first, then use it to light the candles."
+      );
       return;
     }
-    setLit((prev) => new Set(prev).add(slot));
+    const t = timestamp();
+    // Functional update: a single drag can pass over the same wick many times.
+    setLitAt((prev) => (prev.has(slot) ? prev : new Map(prev).set(slot, t)));
+    setNow(t);
   }
 
   function lightCandlesUnderShamash() {
     const flame = shamashFlameRef.current;
     const stage = stageRef.current;
-    if (!flame || !stage || !shamashLit) return;
+    if (!flame || !stage || !shamashBurning) return;
     const tip = flame.getBoundingClientRect();
     stage.querySelectorAll<HTMLElement>("[data-wick]").forEach((wick) => {
       const r = wick.getBoundingClientRect();
@@ -145,14 +204,20 @@ export default function MenorahExperience() {
 
   let message: string;
   if (hint) message = hint;
+  else if (allBurnedDown)
+    message = `The ${night === 1 ? "candle has" : "candles have"} burned down. Chag sameach!`;
   else if (allLit)
     message = `All ${night} ${night === 1 ? "candle is" : "candles are"} lit. Chag sameach!`;
   else if (!shamashLit) message = "Tap the shamash, the raised middle candle, to light it.";
+  else if (!shamashBurning)
+    message = "The shamash has burned down. Blow out the candles to start again.";
   else message = "Now drag its flame over each wick, or tap the candles – newest (left) first.";
 
   function renderCandleSlot(slot: number) {
     const present = hasCandle(slot);
-    const isLit = lit.has(slot);
+    const wasLit = litAt.has(slot);
+    const isBurning = candleBurning(slot);
+    const burnedDown = wasLit && !isBurning;
     const candleNumber = 8 - slot; // Counted from the right, the order candles are added.
     return (
       <div key={slot} className="flex flex-col items-center justify-end">
@@ -160,14 +225,19 @@ export default function MenorahExperience() {
           <button
             type="button"
             onClick={() => lightCandle(slot)}
-            aria-pressed={isLit}
-            aria-label={`Candle ${candleNumber}${isLit ? ", lit" : ""}`}
+            aria-pressed={wasLit}
+            aria-label={`Candle ${candleNumber}${burnedDown ? ", burned down" : isBurning ? ", lit" : ""}`}
             className={`flex flex-col items-center rounded-md px-1 ${focusRing}`}
           >
-            <Flame lit={isLit} />
-            <span data-wick={slot} className="block h-2 w-0.5 bg-wick" aria-hidden="true" />
+            <Flame lit={isBurning} />
             <span
-              className={`block h-12 w-3 rounded-t-sm transition-colors duration-150 ease-out sm:h-20 sm:w-4 ${candleClass}`}
+              data-wick={slot}
+              className={`block h-2 w-0.5 ${burnedDown ? "bg-night-rule" : "bg-wick"}`}
+              aria-hidden="true"
+            />
+            <span
+              className={`block w-3 rounded-t-sm transition-colors duration-150 ease-out [--candle-h:3rem] sm:w-4 sm:[--candle-h:5rem] ${COLOUR_CLASS[colourForSlot(nightColours, slot)]}`}
+              style={{ height: `calc(var(--candle-h) * ${burnHeight(unburned(litAt.get(slot), now))})` }}
               aria-hidden="true"
             />
           </button>
@@ -207,17 +277,26 @@ export default function MenorahExperience() {
                   onClick={handleShamashClick}
                   aria-pressed={shamashLit}
                   aria-label={
-                    shamashLit
+                    shamashBurning
                       ? "Shamash, lit. Drag it over the candles to light them."
-                      : "Shamash. Press to light it."
+                      : shamashLit
+                        ? "Shamash, burned down."
+                        : "Shamash. Press to light it."
                   }
                   className={`flex flex-col items-center rounded-md px-1 ${focusRing}`}
                 >
                   <span ref={shamashFlameRef}>
-                    <Flame lit={shamashLit} />
+                    <Flame lit={shamashBurning} />
                   </span>
-                  <span className="block h-2 w-0.5 bg-wick" aria-hidden="true" />
-                  <span className="block h-14 w-3.5 rounded-t-sm bg-shamash sm:h-24 sm:w-5" aria-hidden="true" />
+                  <span
+                    className={`block h-2 w-0.5 ${shamashLit && !shamashBurning ? "bg-night-rule" : "bg-wick"}`}
+                    aria-hidden="true"
+                  />
+                  <span
+                    className="block w-3.5 rounded-t-sm bg-shamash [--candle-h:3.5rem] sm:w-5 sm:[--candle-h:6rem]"
+                    style={{ height: `calc(var(--candle-h) * ${burnHeight(unburned(shamashLitAt, now))})` }}
+                    aria-hidden="true"
+                  />
                 </button>
               </div>
             </Draggable>
@@ -273,33 +352,84 @@ export default function MenorahExperience() {
           </div>
         </fieldset>
 
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <fieldset className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-            <legend className="sr-only">Candle colour</legend>
-            <span className="text-sm text-night-muted sm:w-16" aria-hidden="true">
-              Colour
-            </span>
-            <div className="flex flex-wrap gap-2.5">
-              {CANDLE_COLOURS.map((c) => (
+        <div className="flex flex-col gap-4">
+          <fieldset className="flex flex-col gap-3">
+            <legend className="sr-only">Candle colours</legend>
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+                <span className="text-sm text-night-muted sm:w-16" aria-hidden="true">
+                  Colour
+                </span>
+                <div className="flex flex-wrap gap-2.5">
+                  {CANDLE_COLOURS.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => chooseEveryNightColour(c.id)}
+                      aria-pressed={everyNightColour === c.id}
+                      aria-label={`${c.label} on every night`}
+                      title={`${c.label} on every night`}
+                      className={`h-7 w-7 rounded-full ${c.className} ${focusRing} ${
+                        everyNightColour === c.id ? "ring-2 ring-brass ring-offset-2 ring-offset-night" : ""
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
                 <button
-                  key={c.id}
                   type="button"
-                  onClick={() => setColour(c.id)}
-                  aria-pressed={colour === c.id}
-                  aria-label={c.label}
-                  title={c.label}
-                  className={`h-7 w-7 rounded-full ${c.className} ${focusRing} ${
-                    colour === c.id ? "ring-2 ring-brass ring-offset-2 ring-offset-night" : ""
-                  }`}
-                />
-              ))}
+                  onClick={() => setPickingColours((open) => !open)}
+                  aria-expanded={pickingColours}
+                  aria-controls="night-colours"
+                  className={`rounded-full px-3 py-1 text-sm text-night-ink ring-1 ring-inset ring-night-rule transition-colors duration-150 ease-out hover:bg-night-2 ${focusRing}`}
+                >
+                  {pickingColours ? "Done" : "Colour each night"}
+                </button>
+                {pickingColours && (
+                  <button
+                    type="button"
+                    onClick={() => setNightColours(DEFAULT_NIGHT_COLOURS)}
+                    className={`rounded-full px-2 py-1 text-sm text-night-muted transition-colors duration-150 ease-out hover:text-night-ink ${focusRing}`}
+                  >
+                    Default pattern
+                  </button>
+                )}
+              </div>
             </div>
+
+            {pickingColours && (
+              <div id="night-colours" className="flex flex-col gap-2 sm:pl-20">
+                {NIGHTS.map((n) => (
+                  <div key={n} role="group" aria-label={`Night ${n}`} className="flex items-center gap-2">
+                    <span className="w-3 text-xs tabular-nums text-night-muted" aria-hidden="true">
+                      {n}
+                    </span>
+                    {CANDLE_COLOURS.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => chooseNightColour(n, c.id)}
+                        aria-pressed={nightColours[n - 1] === c.id}
+                        aria-label={c.label}
+                        title={c.label}
+                        className={`h-6 w-6 rounded-full ${c.className} ${focusRing} ${
+                          nightColours[n - 1] === c.id ? "ring-2 ring-brass ring-offset-2 ring-offset-night" : ""
+                        }`}
+                      />
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
           </fieldset>
 
           <button
             type="button"
             onClick={resetCandles}
-            className={`self-start whitespace-nowrap rounded-full px-4 py-1.5 text-sm text-night-ink ring-1 ring-inset ring-night-rule transition-colors duration-150 ease-out hover:bg-night-2 sm:self-auto ${focusRing}`}
+            className={`self-start whitespace-nowrap rounded-full px-4 py-1.5 text-sm text-night-ink ring-1 ring-inset ring-night-rule transition-colors duration-150 ease-out hover:bg-night-2 sm:self-end ${focusRing}`}
           >
             Blow out the candles
           </button>
