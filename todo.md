@@ -11,9 +11,10 @@
 - ~~Adverts feature flag in config (`appConfig.ads.enabled`) with `<AdSlot />` placeholder~~
 - ~~Upgrade to Next.js 16 App Router~~
 - ~~SEO / AEO: metadata, JSON-LD, robots, sitemap, llms.txt, OG image~~
+- ~~Animate candles burning down over 30 minutes~~
+- ~~A different candle colour for each night, with eight colours in the palette~~
 
 ## To do
 
 - Choose an ad network and wire it into `<AdSlot />` (plus ads.txt and its consent requirements)
 - Sounds of candles burning
-- Animate candles burning down over 30 minutes

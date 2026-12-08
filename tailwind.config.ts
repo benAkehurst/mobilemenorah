@@ -33,6 +33,7 @@ export default {
           yellow: token("candle-yellow"),
           purple: token("candle-purple"),
           orange: token("candle-orange"),
+          teal: token("candle-teal"),
         },
       },
       // Type scale from design.md.

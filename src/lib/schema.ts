@@ -83,7 +83,7 @@ export function homeSchema({
           "Shows tonight's Hanukkah candle count",
           "Hanukkah blessings in Hebrew, transliteration and English",
           "Hanukkah dates in the Gregorian and Hebrew calendars",
-          "Choice of candle colours",
+          "A different candle colour for every night, or one colour throughout",
         ],
       },
       {
